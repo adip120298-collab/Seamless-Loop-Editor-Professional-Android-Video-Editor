@@ -1,5 +1,5 @@
 
-name: Build Android APK
+name: Build Seamless Loop Editor APK
 
 on:
   workflow_dispatch:
@@ -8,8 +8,12 @@ on:
       - 'SeamlessLoopEditor.zip'
       - '.github/workflows/build.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -22,25 +26,51 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
       - name: Extract project ZIP
+        shell: bash
         run: |
-          test -f SeamlessLoopEditor.zip
-          mkdir -p extracted
-          unzip -q SeamlessLoopEditor.zip -d extracted
-          cp -R extracted/. .
+          set -euo pipefail
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+          if [ ! -f "SeamlessLoopEditor.zip" ]; then
+            echo "ERROR: SeamlessLoopEditor.zip tidak ditemukan."
+            exit 1
+          fi
 
-      - name: Upload APK
+          mkdir -p _project
+          unzip -q -o "SeamlessLoopEditor.zip" -d _project
+
+          if [ ! -f "_project/settings.gradle.kts" ] || [ ! -d "_project/app" ]; then
+            echo "ERROR: Struktur ZIP tidak valid."
+            find _project -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          rm -rf app
+          cp -a _project/app ./app
+          cp _project/settings.gradle.kts ./settings.gradle.kts
+          cp _project/build.gradle.kts ./build.gradle.kts
+          cp _project/gradle.properties ./gradle.properties
+
+      - name: Build Debug APK
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: SeamlessLoopEditor-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
+          retention-days: 14
