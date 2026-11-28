@@ -1,5 +1,5 @@
 
-name: Build Android APK
+name: Build Seamless Loop Editor
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Seamless Loop Editor
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -26,51 +26,47 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find and Extract Project ZIP
+      - name: Extract Project ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -type f \
-            -iname "SeamlessLoopEditor.zip" \
-            -print -quit)
+          ZIP_FILE=$(find . -maxdepth 2 -name "SeamlessLoopEditor.zip" -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: SeamlessLoopEditor.zip tidak ditemukan!"
-            echo "Upload ZIP proyek Android ke folder utama repository."
+            echo "ZIP proyek tidak ditemukan!"
             exit 1
           fi
 
           mkdir -p extracted
           unzip -o "$ZIP_FILE" -d extracted
 
-      - name: Locate Android Project
+      - name: Locate Project
         id: project
         run: |
           SETTINGS=$(find extracted -type f \
-            \( -name "settings.gradle" \
-            -o -name "settings.gradle.kts" \) \
+            \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
             -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: File settings.gradle tidak ditemukan."
-            echo "ZIP bukan struktur proyek Android Gradle yang lengkap."
+            echo "File settings.gradle tidak ditemukan!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project directory: $PROJECT_DIR"
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       - name: Build Debug APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
           if [ -f gradlew ]; then
             chmod +x gradlew
+            ./gradlew --version
             ./gradlew assembleDebug --stacktrace
           else
+            gradle --version
             gradle assembleDebug --stacktrace
           fi
 
