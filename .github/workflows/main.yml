@@ -1,5 +1,5 @@
 
-name: Build Seamless Loop Editor APK
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build Seamless Loop Editor
     runs-on: ubuntu-latest
 
     steps:
@@ -26,19 +26,58 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Find and Extract Project ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f \
+            -iname "SeamlessLoopEditor.zip" \
+            -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: SeamlessLoopEditor.zip tidak ditemukan!"
+            echo "Upload ZIP proyek Android ke folder utama repository."
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
+
+      - name: Locate Android Project
+        id: project
+        run: |
+          SETTINGS=$(find extracted -type f \
+            \( -name "settings.gradle" \
+            -o -name "settings.gradle.kts" \) \
+            -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: File settings.gradle tidak ditemukan."
+            echo "ZIP bukan struktur proyek Android Gradle yang lengkap."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project directory: $PROJECT_DIR"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant Execute Permission
-        run: chmod +x gradlew
+        with:
+          gradle-version: '8.9'
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SeamlessLoopEditor-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
