@@ -78,10 +78,26 @@ jobs:
             gradle assembleDebug --stacktrace
           fi
 
+      - name: Find Generated APK
+        id: apk
+        run: |
+          APK=$(find extracted -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK tidak ditemukan!"
+            find extracted -type d -path '*/build/outputs/*'
+            exit 1
+          fi
+
+          echo "APK ditemukan: $APK"
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SeamlessLoopEditor-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
