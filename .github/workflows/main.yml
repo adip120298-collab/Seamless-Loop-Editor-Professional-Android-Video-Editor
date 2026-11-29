@@ -22,78 +22,79 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check ZIP File
+      - name: Check ZIP
         run: |
-          if [ ! -f "SeamlessLoopEditor.zip" ]; then
+          if [ ! -f SeamlessLoopEditor.zip ]; then
             echo "ERROR: SeamlessLoopEditor.zip tidak ditemukan!"
             exit 1
           fi
 
-      - name: Extract Project ZIP
+      - name: Extract Project
         run: |
           mkdir -p project
           unzip -q SeamlessLoopEditor.zip -d project
 
-          echo "=== Project structure ==="
+          echo "=== Struktur proyek ==="
           ls -la project
 
-          if [ ! -f "project/settings.gradle.kts" ] && \
-             [ ! -f "project/settings.gradle" ]; then
-            echo "Mencari lokasi Gradle project..."
-            find project -name settings.gradle.kts -o -name settings.gradle
+          if [ ! -f project/settings.gradle.kts ]; then
+            echo "ERROR: settings.gradle.kts tidak ditemukan!"
             exit 1
           fi
 
-      - name: Locate Gradle Project
-        run: |
-          PROJECT_DIR="project"
-
-          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
-            GRADLE_FILE=$(find project -name gradlew -type f | head -n 1)
-
-            if [ -z "$GRADLE_FILE" ]; then
-              echo "ERROR: gradlew tidak ditemukan!"
-              exit 1
-            fi
-
-            PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          if [ ! -f project/build.gradle.kts ]; then
+            echo "ERROR: build.gradle.kts tidak ditemukan!"
+            exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          echo "Project directory: $PROJECT_DIR"
+          if [ ! -f project/app/build.gradle.kts ]; then
+            echo "ERROR: app/build.gradle.kts tidak ditemukan!"
+            exit 1
+          fi
 
-      - name: Setup JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK Components
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses || true
 
-      - name: Grant Gradle Permission
-        run: chmod +x "$PROJECT_DIR/gradlew"
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Verify Gradle
+        run: gradle --version
 
       - name: Build Debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          gradle -p project assembleDebug --stacktrace
 
-      - name: Find APK
+      - name: Check APK
         run: |
           mkdir -p release
-          find "$PROJECT_DIR" -type f -name "*.apk" -exec cp {} release/ \;
+
+          find project/app/build/outputs/apk/debug \
+            -type f -name "*.apk" \
+            -exec cp {} release/ \;
 
           if [ -z "$(ls -A release)" ]; then
-            echo "ERROR: APK tidak ditemukan!"
+            echo "ERROR: APK tidak berhasil dibuat!"
             exit 1
           fi
 
           ls -lh release
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Seamless-Loop-Editor-APK
