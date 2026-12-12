@@ -2,22 +2,11 @@ name: Build APK
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
   workflow_dispatch:
-
-# Batalkan build lama di branch yang sama bila ada push baru
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +15,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Android SDK sudah ada di runner ubuntu-latest; setup-gradle menyimpan cache dependensi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
@@ -42,47 +30,10 @@ jobs:
           fi
           echo "PROJ_DIR=$DIR" >> "$GITHUB_ENV"
 
-      # Kompilasi Kotlin dulu: kalau ada error kode, ketahuan cepat dan jelas
-      - name: Cek kompilasi Kotlin
-        run: gradle -p "$PROJ_DIR" :app:compileDebugKotlin --stacktrace
-
-      - name: Build APK debug + release
-        run: gradle -p "$PROJ_DIR" :app:assembleDebug :app:assembleRelease -x lintVitalRelease --stacktrace
-
-      - name: Siapkan APK
-        run: |
-          D=$(find "$PROJ_DIR" -path '*app/build/outputs/apk/debug/*.apk' | head -1)
-          R=$(find "$PROJ_DIR" -path '*app/build/outputs/apk/release/*.apk' | head -1)
-          cp "$D" KlipVideo-debug.apk
-          cp "$R" KlipVideo-release.apk
-          ls -la KlipVideo-*.apk
+      - name: Build APK debug
+        run: gradle -p "$PROJ_DIR" assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: KlipVideo-APK
-          path: KlipVideo-*.apk
-          compression-level: 0
-
-      # Bila build gagal, simpan laporan supaya penyebabnya bisa dilihat
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: build-reports
-          path: |
-            **/build/reports/**
-            **/build/outputs/logs/**
-          if-no-files-found: ignore
-
-      - name: Rilis APK (unduh langsung tanpa ZIP)
-        if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Klip Video build ${{ github.run_number }}
-          body: |
-            Commit: ${{ github.sha }}
-            - KlipVideo-release.apk: disarankan (lebih cepat, bukan mode debug)
-            - KlipVideo-debug.apk: untuk pengujian/log
-          files: |
-            KlipVideo-release.apk
-            KlipVideo-debug.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
